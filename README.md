@@ -103,7 +103,7 @@ npm run dev
 
 Contraseña para todos los usuarios seed: **`Password123!`**
 
-### Organización A: Clínica Dental Sonrisa (`clinica-dental-sonrisa`)
+### Organización: Clínica Dental Sonrisa (`clinica-dental-sonrisa`)
 
 | Rol | Nombre | Correo |
 |---|---|---|
@@ -111,15 +111,6 @@ Contraseña para todos los usuarios seed: **`Password123!`**
 | Recepcionista | Recepción Sonrisa | `recepcion@sonrisa.test` |
 | Profesional | Dra. Ana Pérez | `ana.pro@sonrisa.test` |
 | Cliente | Carlos Cliente | `carlos.cliente@sonrisa.test` |
-
-### Organización B: Barbería Estilo Urbano (`barberia-estilo-urbano`)
-
-| Rol | Nombre | Correo |
-|---|---|---|
-| Administrador | Admin Urbano | `admin@urbano.test` |
-| Recepcionista | Recepción Urbano | `recepcion@urbano.test` |
-| Profesional | Luis Barbero | `luis.pro@urbano.test` |
-| Cliente | Mario Cliente | `mario.cliente@urbano.test` |
 
 ## Resumen de cumplimiento HU-01 a HU-18
 
