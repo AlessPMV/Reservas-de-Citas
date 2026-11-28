@@ -8,8 +8,7 @@ class ClientService {
   async list(currentUser) {
     AuthorizationPolicy.authorize(currentUser, "clients:read");
     const scope = AuthorizationPolicy.scopeFilter(currentUser, "clients:read");
-    const filter = {};
-    if (scope.clientId) filter._id = scope.clientId;
+    const filter = scope.clientId ? { _id: scope.clientId } : { ...scope };
     return ClientRepository.find(currentUser.tenantId, filter, { sort: { createdAt: -1 } });
   }
 

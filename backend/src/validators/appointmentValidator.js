@@ -1,7 +1,9 @@
-﻿const AppError = require("../utils/AppError");
+﻿const dayjs = require("../utils/dayjs");
+const AppError = require("../utils/AppError");
+const { isValidPhone } = require("./common");
 
 const parseDate = (s) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ""))) throw new AppError("Fecha inválida (YYYY-MM-DD)", 400);
+  if (!dayjs(String(s || ""), "YYYY-MM-DD", true).isValid()) throw new AppError("Fecha inválida (YYYY-MM-DD)", 400);
   return String(s);
 };
 
@@ -23,6 +25,7 @@ const validateCreateAppointment = (body) => {
     if (!body.newClient.fullName || !body.newClient.email || !body.newClient.phone) {
       throw new AppError("Datos mínimos del cliente incompletos", 400);
     }
+    if (!isValidPhone(body.newClient.phone)) throw new AppError("Teléfono inválido", 400);
   }
 };
 
@@ -36,6 +39,16 @@ const validateStatus = (body) => {
   if (!allowed.includes(body.status)) throw new AppError("Estado inválido", 400);
 };
 
+const validateCancelAppointment = (body = {}) => {
+  const reason = body.reason ?? body.cancellationReason;
+  if (reason !== undefined && (typeof reason !== "string" || reason.length > 500)) {
+    throw new AppError("Motivo de cancelación inválido", 400);
+  }
+  if (body.cancellationObservation !== undefined && (typeof body.cancellationObservation !== "string" || body.cancellationObservation.length > 500)) {
+    throw new AppError("Observación de cancelación inválida", 400);
+  }
+};
+
 const validateAppointmentFilters = (q) => {
   if (q.startDate) parseDate(q.startDate);
   if (q.endDate) parseDate(q.endDate);
@@ -44,4 +57,4 @@ const validateAppointmentFilters = (q) => {
   }
 };
 
-module.exports = { validateAvailabilityQuery, validateCreateAppointment, validateReschedule, validateStatus, validateAppointmentFilters };
+module.exports = { validateAvailabilityQuery, validateCreateAppointment, validateReschedule, validateStatus, validateCancelAppointment, validateAppointmentFilters };

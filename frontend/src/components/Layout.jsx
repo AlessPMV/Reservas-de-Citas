@@ -7,7 +7,7 @@ export default function Layout() {
   return (
     <div className="app-shell">
       <Navbar />
-      <main className="container">
+      <main className="container max-w-[1240px] mx-auto px-4 sm:px-6">
         <Outlet />
       </main>
       <ToastContainer position="top-right" autoClose={3000} />

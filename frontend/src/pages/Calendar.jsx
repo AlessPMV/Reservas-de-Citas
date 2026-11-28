@@ -1,12 +1,18 @@
 ﻿import { useEffect, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
+import classicThemePlugin from "@fullcalendar/react/themes/classic";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
 import interactionPlugin from "@fullcalendar/react/interaction";
+import esLocale from "@fullcalendar/core/locales/es";
 import "@fullcalendar/react/skeleton.css";
-import dayjs from "dayjs";
+import "@fullcalendar/react/themes/classic/theme.css";
+import "@fullcalendar/react/themes/classic/palette.css";
+import dayjs from "../utils/dayjs";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
+import { Calendar as CalendarIcon } from "lucide-react";
+import { confirmDialog } from "../utils/alerts";
 import { fetchAppointments, changeAppointmentStatus, cancelAppointment } from "../api/appointments";
 import { STATUS_COLORS, STATUS_LABELS } from "../utils/constants";
 import { useAuth } from "../context/AuthContext";
@@ -20,6 +26,14 @@ const EVENT_COLORS = {
   cancelada: { bg: '#FEF2F2', border: '3px solid #DC2626', text: '#991B1B' },
   no_asistio: { bg: '#FFFBEB', border: '3px solid #D97706', text: '#92400E' },
 };
+
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
 export default function CalendarPage() {
   const { user } = useAuth();
@@ -89,17 +103,25 @@ export default function CalendarPage() {
     const overdue = a.isOverdue ? "<br><span class='badge status-no_asistio' style='margin-top:8px;display:inline-block'>Cita vencida sin actualizar</span>" : "";
     const startTxt = dayjs(a.startTime).isValid() ? dayjs(a.startTime).format("YYYY-MM-DD HH:mm") : "-";
     const endTxt = dayjs(a.endTime).isValid() ? dayjs(a.endTime).format("HH:mm") : "-";
+    const clientTxt = escapeHtml(a?.clientId?.fullName) || "-";
+    const serviceTxt = escapeHtml(a?.serviceId?.name) || "-";
+    const employeeTxt = escapeHtml(a?.employeeId?.fullName) || "-";
+    const statusTxt = escapeHtml(STATUS_LABELS[a?.status] || a?.status) || "-";
+    const priceTxt = escapeHtml(a?.priceSnapshot ?? "-") || "-";
+    const notesTxt = a?.notes ? `<p><b>Notas:</b> ${escapeHtml(a.notes)}</p>` : "";
     const html = `<div style="text-align:left;font-size:14px;line-height:1.7">
-      <p><b>Cliente:</b> ${a?.clientId?.fullName || "-"}</p>
-      <p><b>Servicio:</b> ${a?.serviceId?.name || "-"}</p>
-      <p><b>Profesional:</b> ${a?.employeeId?.fullName || "-"}</p>
-      <p><b>Fecha:</b> ${startTxt} - ${endTxt}</p>
-      <p><b>Estado:</b> ${STATUS_LABELS[a?.status] || a?.status || "-"}</p>
-      <p><b>Precio:</b> S/ ${a?.priceSnapshot ?? "-"}</p>${overdue}</div>`;
+      <p><b>Cliente:</b> ${clientTxt}</p>
+      <p><b>Servicio:</b> ${serviceTxt}</p>
+      <p><b>Profesional:</b> ${employeeTxt}</p>
+      <p><b>Fecha:</b> ${escapeHtml(startTxt)} - ${escapeHtml(endTxt)}</p>
+      <p><b>Estado:</b> ${statusTxt}</p>
+      <p><b>Precio:</b> S/ ${priceTxt}</p>${notesTxt}${overdue}</div>`;
     const isStaff = ["admin","recepcionista","profesional"].includes(user?.role);
     const res = await Swal.fire({ title:"Detalle de cita", html, showDenyButton:isStaff && ["programada","confirmada"].includes(a.status), denyButtonText:"Completar", showCancelButton:true, cancelButtonText:"Cerrar",
       showConfirmButton:true, confirmButtonText: isStaff?"Acciones":"Cancelar/Reprogramar", confirmButtonColor:"#4f46e5" });
     if (res.isDenied) {
+      const ok = await confirmDialog({ title: "Completar cita", text: "¿Deseas marcar la cita como completada?", confirmText: "Completar" });
+      if (!ok) return;
       try { await changeAppointmentStatus(a._id, "completada"); toast.success("Cita completada"); load(); } catch(e){ toast.error(e?.response?.data?.message||"Error"); }
       return;
     }
@@ -113,6 +135,12 @@ export default function CalendarPage() {
         if (reason.isConfirmed) { try { await cancelAppointment(a._id, { reason: reason.value }); toast.success("Cita cancelada"); load(); } catch(e){ toast.error(e?.response?.data?.message||"Error"); } }
         return;
       }
+      const ok = await confirmDialog({
+        title: "Cambiar estado de la cita",
+        text: `¿Deseas marcar la cita como "${STATUS_LABELS[action.value] || action.value}"?`,
+        confirmText: "Confirmar cambio",
+      });
+      if (!ok) return;
       try { await changeAppointmentStatus(a._id, action.value); toast.success("Estado actualizado"); load(); } catch(e){ toast.error(e?.response?.data?.message||"Error"); }
     }
   };
@@ -120,9 +148,12 @@ export default function CalendarPage() {
   return (
     <div>
       <div className="page-header">
-        <div><h1 className="page-title">Calendario</h1><p className="page-subtitle">Visualiza y gestiona citas por día, semana o mes.</p></div>
+        <div>
+          <h1 className="page-title inline-flex items-center gap-2"><CalendarIcon size={22} className="text-[#0066CC]" strokeWidth={2} aria-hidden="true" />Calendario</h1>
+          <p className="page-subtitle">Visualiza y gestiona citas por día, semana o mes.</p>
+        </div>
         <div className="actions">
-          <button className="btn" onClick={()=>{setEditing(null); setFormOpen(true);}}>Nueva cita</button>
+          <button className="btn" onClick={()=>{setEditing(null); setFormOpen(true);}}><CalendarIcon size={16} strokeWidth={2} aria-hidden="true" />Nueva cita</button>
           {error && <button className="btn warn" onClick={()=>load()}>Reintentar</button>}
         </div>
       </div>
@@ -135,18 +166,28 @@ export default function CalendarPage() {
         </div>
         {error && <div className="error-text mb-16">{error}</div>}
         {loading && <p className="muted mb-16">Cargando agenda...</p>}
+        {!loading && !error && events.length === 0 && (
+          <div className="mb-3 inline-flex items-center gap-2 rounded-lg border border-[#DBEAFE] bg-[#F8FAFC] px-3 py-2 text-[13px] text-[#64748B]">
+            <CalendarIcon size={15} className="text-[#0066CC]" strokeWidth={2} aria-hidden="true" />
+            No hay citas programadas para el rango visible.
+          </div>
+        )}
         <FullCalendar
-          plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+          plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, classicThemePlugin]}
           initialView="timeGridWeek"
           headerToolbar={{ left:"prev,next today", center:"title", right:"dayGridMonth,timeGridWeek,timeGridDay" }}
           buttonText={{ today: 'Hoy', month: 'Mes', week: 'Semana', day: 'Día' }}
+          toolbarClass="fc-custom-toolbar"
+          toolbarTitleClass="fc-custom-toolbar-title"
+          buttonGroupClass="fc-custom-btn-group"
+          buttonClass={(info) => `fc-custom-btn${info.isSelected ? " fc-custom-btn-active" : ""}`}
           slotDuration="00:30:00"
           slotLabelInterval="01:00:00"
           expandRows={true}
           dayMaxEvents={true}
           slotEventOverlap={false}
           height="auto"
-          locale="es"
+          locale={esLocale}
           nowIndicator={true}
           events={events}
           datesSet={onDatesSet}

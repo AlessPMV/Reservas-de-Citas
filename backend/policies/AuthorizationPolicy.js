@@ -66,10 +66,11 @@ class AuthorizationPolicy {
   }
 
   static scopeFilter(user, action) {
-    const scope = MATRIX[action]?.[user.role];
+    const scope = MATRIX[action]?.[user?.role];
     if (scope === "own") {
       if (user.role === "profesional" && user.linkedEmployeeId) return { employeeId: user.linkedEmployeeId };
       if (user.role === "cliente" && user.linkedClientId) return { clientId: user.linkedClientId };
+      return { _id: null };
     }
     return {};
   }

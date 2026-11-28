@@ -4,6 +4,7 @@ const AppError = require("../utils/AppError");
 const Tenant = require("../../models/Tenant");
 const User = require("../../models/User");
 const AuthAudit = require("../../models/AuthAudit");
+const TenantRepository = require("../../repositories/TenantRepository");
 const { normalizeEmail } = require("../validators/common");
 
 const signToken = (user) =>
@@ -90,16 +91,24 @@ class AuthService {
     await user.save();
     await AuthAudit.create({ tenantId: user.tenantId, userId: user._id, email, action: "login", success: true, ip: meta.ip, userAgent: meta.ua });
 
-    const tenant = await Tenant.findById(user.tenantId).select("name slug isActive");
+    const tenant = await Tenant.findById(user.tenantId).select("publicId name slug isActive");
     if (!tenant || !tenant.isActive) throw new AppError("Tu cuenta se encuentra inactiva, contacta al administrador", 401);
 
     const token = signToken(user);
-    return { token, user: this.safeUser(user), tenant: { id: tenant._id, name: tenant.name, slug: tenant.slug } };
+    return { token, user: this.safeUser(user), tenant: { id: tenant._id, publicId: tenant.publicId, name: tenant.name, slug: tenant.slug } };
+  }
+
+  async getTenantSummary(tenantId) {
+    return TenantRepository.findSummaryById(tenantId);
+  }
+
+  async listActiveTenants() {
+    return TenantRepository.findActivePublic();
   }
 
   safeUser(user) {
     return {
-      id: user._id, tenantId: user.tenantId, fullName: user.fullName, email: user.email,
+      id: user._id, publicId: user.publicId, tenantId: user.tenantId, fullName: user.fullName, email: user.email,
       role: user.role, isActive: user.isActive, tokenVersion: user.tokenVersion,
       linkedEmployeeId: user.linkedEmployeeId, linkedClientId: user.linkedClientId,
     };

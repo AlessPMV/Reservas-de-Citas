@@ -51,6 +51,17 @@ class UserService {
     await user.save();
     const obj = user.toObject(); delete obj.passwordHash; return obj;
   }
+
+  async remove(currentUser, id) {
+    AuthorizationPolicy.authorize(currentUser, "users:manage");
+    const user = await UserRepository.findById(currentUser.tenantId, id);
+    if (!user) throw new AppError("Usuario no encontrado", 404);
+    if (String(user._id) === String(currentUser.id) && user.isActive) {
+      throw new AppError("No puedes eliminar tu propia cuenta activa", 400);
+    }
+    await UserRepository.deleteById(currentUser.tenantId, id);
+    const obj = user.toObject(); delete obj.passwordHash; return obj;
+  }
 }
 
 module.exports = new UserService();

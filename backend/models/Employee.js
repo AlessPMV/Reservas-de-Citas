@@ -1,8 +1,10 @@
 ﻿const mongoose = require("mongoose");
+const crypto = require("crypto");
 
 const employeeSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true, index: true },
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true, index: true, immutable: true },
+    publicId: { type: String, default: () => crypto.randomUUID(), index: true },
     fullName: { type: String, required: true, trim: true },
     specialty: { type: String, required: true, trim: true },
     email: { type: String, trim: true, lowercase: true },

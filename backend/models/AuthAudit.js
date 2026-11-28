@@ -2,7 +2,7 @@
 
 const authAuditSchema = new mongoose.Schema(
   {
-    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", index: true },
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", index: true, immutable: true },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
     email: { type: String, trim: true, lowercase: true },
     action: { type: String, required: true, trim: true },

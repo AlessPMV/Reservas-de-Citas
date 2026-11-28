@@ -1,6 +1,4 @@
 ﻿const AuthService = require("../services/AuthService");
-const AppError = require("../utils/AppError");
-const Tenant = require("../../models/Tenant");
 
 const registerOrganization = async (req, res, next) => {
   try {
@@ -21,14 +19,14 @@ const login = async (req, res, next) => {
 
 const me = async (req, res, next) => {
   try {
-    const tenant = await Tenant.findById(req.tenantId).select("name slug businessType isActive");
+    const tenant = await AuthService.getTenantSummary(req.tenantId);
     res.json({ status: "success", data: { user: req.user, tenant } });
   } catch (err) { next(err); }
 };
 
 const listTenants = async (req, res, next) => {
   try {
-    const tenants = await Tenant.find({ isActive: true }).select("name slug businessType").sort({ name: 1 });
+    const tenants = await AuthService.listActiveTenants();
     res.json({ status: "success", data: tenants });
   } catch (err) { next(err); }
 };

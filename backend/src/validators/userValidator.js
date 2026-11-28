@@ -12,4 +12,7 @@ const validateUpdateRole = (body) => {
   requireFields(body, ["role"]);
   if (!ROLES.includes(body.role)) throw new AppError("Rol inválido", 400);
 };
-module.exports = { validateCreateUser, validateUpdateRole, ROLES };
+const validateUpdateStatus = (body) => {
+  if (typeof body.isActive !== "boolean") throw new AppError("Estado inválido (isActive debe ser booleano)", 400);
+};
+module.exports = { validateCreateUser, validateUpdateRole, validateUpdateStatus, ROLES };

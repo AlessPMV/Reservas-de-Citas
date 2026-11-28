@@ -40,9 +40,9 @@ class ServiceService {
     AuthorizationPolicy.authorize(currentUser, "services:manage");
     const svc = await ServiceRepository.findById(currentUser.tenantId, id);
     if (!svc) throw new AppError("Servicio no encontrado", 404);
-    const inUse = await AppointmentRepository.count(currentUser.tenantId, { serviceId: id, status: "programada" });
+    const inUse = await AppointmentRepository.count(currentUser.tenantId, { serviceId: id, status: { $in: ["programada", "confirmada"] } });
     if (inUse > 0) {
-      throw new AppError("El servicio está en citas programadas. Solo puede desactivarse.", 409, { canDeactivate: true });
+      throw new AppError("El servicio está en citas activas. Solo puede desactivarse.", 409, { canDeactivate: true });
     }
     await ServiceRepository.deleteById(currentUser.tenantId, id);
     return { deleted: true };

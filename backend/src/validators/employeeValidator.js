@@ -1,11 +1,23 @@
 ﻿const AppError = require("../utils/AppError");
-const { requireFields, isEmail } = require("./common");
+const { requireFields, isEmail, isValidPhone } = require("./common");
 
 const isHHMM = (v) => /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(v || ""));
+
+const normalizeServiceIds = (value) => {
+  if (value === undefined || value === null) return undefined;
+  const values = Array.isArray(value) ? value : [value];
+  return values
+    .map((id) => (id && id._id ? id._id : id))
+    .filter((id) => id !== undefined && id !== null && id !== "");
+};
 
 const validateEmployee = (body, partial = false) => {
   if (!partial) requireFields(body, ["fullName", "specialty"]);
   if (body.email && !isEmail(body.email)) throw new AppError("Correo inválido", 400);
+  if (body.phone !== undefined && String(body.phone).trim() !== "" && !isValidPhone(body.phone)) throw new AppError("Teléfono inválido", 400);
+  if (Object.prototype.hasOwnProperty.call(body, "serviceIds")) {
+    body.serviceIds = normalizeServiceIds(body.serviceIds);
+  }
   if (!partial) {
     if (!Array.isArray(body.schedules) || body.schedules.length === 0) {
       throw new AppError("Debes definir al menos un horario de disponibilidad", 400);
@@ -27,4 +39,4 @@ const validateEmployee = (body, partial = false) => {
     });
   }
 };
-module.exports = { validateEmployee, isHHMM };
+module.exports = { validateEmployee, isHHMM, normalizeServiceIds };

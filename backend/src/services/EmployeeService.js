@@ -4,13 +4,13 @@ const WorkScheduleRepository = require("../../repositories/WorkScheduleRepositor
 const AppointmentRepository = require("../../repositories/AppointmentRepository");
 const AuthorizationPolicy = require("../../policies/AuthorizationPolicy");
 const { normalizeEmail } = require("../validators/common");
+const { normalizeServiceIds } = require("../validators/employeeValidator");
 
 class EmployeeService {
   async list(currentUser) {
     AuthorizationPolicy.authorize(currentUser, "employees:read");
     const scope = AuthorizationPolicy.scopeFilter(currentUser, "employees:read");
-    const filter = {};
-    if (scope.employeeId) filter._id = scope.employeeId;
+    const filter = scope.employeeId ? { _id: scope.employeeId } : { ...scope };
     return EmployeeRepository.find(currentUser.tenantId, filter, { sort: { createdAt: -1 }, populate: "serviceIds" });
   }
 
@@ -25,7 +25,7 @@ class EmployeeService {
     AuthorizationPolicy.authorize(currentUser, "employees:create");
     const data = {
       fullName: payload.fullName, specialty: payload.specialty, phone: payload.phone,
-      serviceIds: payload.serviceIds || [], isActive: payload.isActive !== false,
+      serviceIds: normalizeServiceIds(payload.serviceIds) || [], isActive: payload.isActive !== false,
     };
     if (payload.email) data.email = normalizeEmail(payload.email);
     const emp = await EmployeeRepository.create(currentUser.tenantId, data);
@@ -46,6 +46,9 @@ class EmployeeService {
     if (!emp) throw new AppError("Empleado no encontrado", 404);
     const update = { ...payload };
     if (update.email) update.email = normalizeEmail(update.email);
+    if (Object.prototype.hasOwnProperty.call(update, "serviceIds")) {
+      update.serviceIds = normalizeServiceIds(update.serviceIds) || [];
+    }
     delete update.schedules;
     const updated = await EmployeeRepository.updateById(currentUser.tenantId, id, update);
     if (Array.isArray(payload.schedules)) {

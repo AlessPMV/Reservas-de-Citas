@@ -31,9 +31,9 @@ export default function Login() {
     if (!validate()) return;
     setSubmitting(true);
     try {
-      await login(form);
+      const result = await login(form);
       toast.success("Sesión iniciada");
-      nav("/");
+      nav(result?.user?.role === "cliente" ? "/calendar" : "/");
     } catch (err) {
       toast.error(err?.response?.data?.message || "Credenciales inválidas");
     } finally {

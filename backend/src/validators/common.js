@@ -12,5 +12,9 @@ const requireFields = (obj, fields) => {
 const isEmail = (email) => validator.isEmail(String(email || ""));
 const isStrongPassword = (p) => typeof p === "string" && p.length >= 6;
 const normalizeEmail = (email) => validator.normalizeEmail(String(email || "")) || String(email).toLowerCase().trim();
+const isValidPhone = (phone) => {
+  const normalized = String(phone || "").trim().replace(/[^\d+]/g, "");
+  return Boolean(normalized) && validator.isMobilePhone(normalized, "any", { strictMode: false });
+};
 
-module.exports = { requireFields, isEmail, isStrongPassword, normalizeEmail };
+module.exports = { requireFields, isEmail, isStrongPassword, normalizeEmail, isValidPhone };

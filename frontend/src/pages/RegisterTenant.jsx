@@ -31,9 +31,9 @@ export default function RegisterTenant() {
     if (!validate()) return;
     setSubmitting(true);
     try {
-      await registerTenant(form);
+      const result = await registerTenant(form);
       toast.success("Organización registrada");
-      nav("/");
+      nav(result?.user?.role === "cliente" ? "/calendar" : "/");
     } catch (err) {
       toast.error(err?.response?.data?.message || "No se pudo registrar la organización");
     } finally {
@@ -48,15 +48,15 @@ export default function RegisterTenant() {
         <h1 className="auth-title">Registrar organización</h1>
         <p className="auth-subtitle">Crea tu espacio SaaS y la cuenta de administrador inicial.</p>
         <form className="form" onSubmit={onSubmit} noValidate>
-          <div className="grid2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="field"><label>Nombre de la organización</label><input className={errors.organizationName?"error":""} value={form.organizationName} onChange={(e)=>onChange("organizationName",e.target.value)} />{errors.organizationName&&<div className="error-text">{errors.organizationName}</div>}</div>
             <div className="field"><label>Tipo de negocio</label><input value={form.businessType} onChange={(e)=>onChange("businessType",e.target.value)} placeholder="Clínica, barbería, etc." /></div>
           </div>
-          <div className="grid2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="field"><label>Nombre del administrador</label><input className={errors.adminName?"error":""} value={form.adminName} onChange={(e)=>onChange("adminName",e.target.value)} />{errors.adminName&&<div className="error-text">{errors.adminName}</div>}</div>
             <div className="field"><label>Teléfono</label><input className={errors.phone?"error":""} value={form.phone} onChange={(e)=>onChange("phone",e.target.value)} />{errors.phone&&<div className="error-text">{errors.phone}</div>}</div>
           </div>
-          <div className="grid2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="field"><label>Correo electrónico</label><input className={errors.email?"error":""} value={form.email} onChange={(e)=>onChange("email",e.target.value)} />{errors.email&&<div className="error-text">{errors.email}</div>}</div>
             <div className="field"><label>Contraseña</label><input type="password" className={errors.password?"error":""} value={form.password} onChange={(e)=>onChange("password",e.target.value)} />{errors.password&&<div className="error-text">{errors.password}</div>}</div>
           </div>

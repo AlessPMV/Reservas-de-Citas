@@ -1,9 +1,11 @@
 ﻿import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
+import { LayoutDashboard } from "lucide-react";
 import { fetchDashboardMetrics } from "../api/dashboard";
 import { STATUS_LABELS } from "../utils/constants";
 
 const PERIODS = [
+  { value: "today", label: "Hoy" },
   { value: "week", label: "Última semana" },
   { value: "month", label: "Mes actual" },
   { value: "all", label: "Todo" },
@@ -35,7 +37,7 @@ export default function Dashboard() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Panel de control</h1>
+          <h1 className="page-title inline-flex items-center gap-2"><LayoutDashboard size={22} className="text-[#0066CC]" strokeWidth={2} aria-hidden="true" />Panel de control</h1>
           <p className="page-subtitle">Resumen operativo de tu organización.</p>
         </div>
         <div className="field" style={{ minWidth: 180, margin: 0 }}>
@@ -56,7 +58,7 @@ export default function Dashboard() {
       )}
 
       {!loading && data && !isEmpty && <>
-        <div className="kpis">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <div className="kpi"><div className="kpi-label">Total citas</div><div className="kpi-value primary">{total}</div></div>
           <div className="kpi"><div className="kpi-label">{STATUS_LABELS.programada}</div><div className="kpi-value">{status.programada || 0}</div></div>
           <div className="kpi"><div className="kpi-label">{STATUS_LABELS.confirmada}</div><div className="kpi-value" style={{ color: "#16a34a" }}>{status.confirmada || 0}</div></div>
@@ -65,10 +67,10 @@ export default function Dashboard() {
           <div className="kpi"><div className="kpi-label">{STATUS_LABELS.no_asistio}</div><div className="kpi-value" style={{ color: "#d97706" }}>{status.no_asistio || 0}</div></div>
         </div>
 
-        <div className="grid2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="card">
             <div className="card-header"><h3 className="card-title">Servicios más solicitados</h3></div>
-            <div className="table-wrap"><table><thead><tr><th>Servicio</th><th style={{ width: 120 }}>Cantidad</th></tr></thead><tbody>
+            <div className="table-wrap overflow-x-auto"><table className="min-w-[420px]"><thead><tr><th>Servicio</th><th style={{ width: 120 }}>Cantidad</th></tr></thead><tbody>
               {(data.topServices?.length ? data.topServices : []).length === 0 && <tr><td colSpan="2" className="table-empty">Sin datos</td></tr>}
               {(data.topServices || []).map((s, i) => {
                 const max = Math.max(...(data.topServices || []).map(x => x.count || 0), 1);
@@ -80,7 +82,7 @@ export default function Dashboard() {
 
           <div className="card">
             <div className="card-header"><h3 className="card-title">Clientes frecuentes</h3></div>
-            <div className="table-wrap"><table><thead><tr><th>Cliente</th><th style={{ width: 120 }}>Citas</th></tr></thead><tbody>
+            <div className="table-wrap overflow-x-auto"><table className="min-w-[420px]"><thead><tr><th>Cliente</th><th style={{ width: 120 }}>Citas</th></tr></thead><tbody>
               {(data.frequentClients?.length ? data.frequentClients : []).length === 0 && <tr><td colSpan="2" className="table-empty">Sin datos</td></tr>}
               {(data.frequentClients || []).map((c, i) => (
                 <tr key={i}><td>{c.name || "Sin datos"}</td><td><span className="badge badge-gray">{c.count || 0}</span></td></tr>

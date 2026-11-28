@@ -1,6 +1,6 @@
 ﻿const AvailabilityService = require("../services/AvailabilityService");
 const AppointmentService = require("../services/AppointmentService");
-const { validateAvailabilityQuery, validateCreateAppointment, validateReschedule, validateStatus, validateAppointmentFilters } = require("../validators/appointmentValidator");
+const { validateAvailabilityQuery, validateCreateAppointment, validateReschedule, validateStatus, validateCancelAppointment, validateAppointmentFilters } = require("../validators/appointmentValidator");
 
 const availability = async (req, res, next) => {
   try { validateAvailabilityQuery(req.query); res.json({ status: "success", data: await AvailabilityService.getAvailability(req.user, req.query) }); }
@@ -19,7 +19,7 @@ const reschedule = async (req, res, next) => {
   try { validateReschedule(req.body); res.json({ status: "success", data: await AppointmentService.reschedule(req.user, req.params.id, req.body) }); }
   catch (e) { next(e); }
 };
-const cancel = async (req, res, next) => { try { res.json({ status: "success", data: await AppointmentService.cancel(req.user, req.params.id, req.body) }); } catch (e) { next(e); } };
+const cancel = async (req, res, next) => { try { validateCancelAppointment(req.body); res.json({ status: "success", data: await AppointmentService.cancel(req.user, req.params.id, req.body) }); } catch (e) { next(e); } };
 const changeStatus = async (req, res, next) => {
   try { validateStatus(req.body); res.json({ status: "success", data: await AppointmentService.changeStatus(req.user, req.params.id, req.body.status) }); }
   catch (e) { next(e); }

@@ -1,4 +1,5 @@
-﻿const dayjs = require("../utils/dayjs");
+﻿const mongoose = require("mongoose");
+const dayjs = require("../utils/dayjs");
 const AppError = require("../utils/AppError");
 const AuthorizationPolicy = require("../../policies/AuthorizationPolicy");
 const AppointmentRepository = require("../../repositories/AppointmentRepository");
@@ -11,13 +12,65 @@ const { normalizeEmail } = require("../validators/common");
 const AvailabilityService = require("./AvailabilityService");
 
 const ACTIVE = ["programada", "confirmada"];
+const TERMINAL_STATUSES = ["completada", "cancelada", "no_asistio"];
+const appointmentLocks = new Map();
+let transactionsSupported = true;
+
+const withEmployeeLocks = async (tenantId, employeeIds, operation) => {
+  const keys = [...new Set(employeeIds.map((id) => `${String(tenantId)}:${String(id)}`))].sort();
+  const acquired = [];
+  try {
+    for (const key of keys) {
+      const previous = appointmentLocks.get(key) || Promise.resolve();
+      let release;
+      const current = new Promise((resolve) => { release = resolve; });
+      const tail = previous.then(() => current);
+      appointmentLocks.set(key, tail);
+      await previous;
+      acquired.push({ key, tail, release });
+    }
+    return await operation();
+  } finally {
+    for (const { key, tail, release } of acquired.reverse()) {
+      release();
+      if (appointmentLocks.get(key) === tail) appointmentLocks.delete(key);
+    }
+  }
+};
+
+const isTransactionUnsupported = (err) =>
+  err?.code === 20 || /replica set|transactions are not supported/i.test(err?.message || "");
+
+const isDuplicateKeyError = (err) => err?.code === 11000;
+
+const withAppointmentTransaction = async (tenantId, employeeIds, operation) =>
+  withEmployeeLocks(tenantId, employeeIds, async () => {
+    if (!transactionsSupported) return operation(null);
+    let session;
+    try {
+      session = await mongoose.startSession();
+      session.startTransaction();
+      const result = await operation(session);
+      await session.commitTransaction();
+      return result;
+    } catch (err) {
+      if (session?.inTransaction()) {
+        try { await session.abortTransaction(); } catch (_) {}
+      }
+      if (isTransactionUnsupported(err)) {
+        transactionsSupported = false;
+        return operation(null);
+      }
+      throw err;
+    } finally {
+      if (session) await session.endSession();
+    }
+  });
 
 class AppointmentService {
-  async list(currentUser, q) {
+  async list(currentUser, q = {}) {
     AuthorizationPolicy.authorize(currentUser, "appointments:read");
     const filter = {};
-    const scope = AuthorizationPolicy.scopeFilter(currentUser, "appointments:read");
-    Object.assign(filter, scope);
     if (q.clientId) filter.clientId = q.clientId;
     if (q.employeeId) filter.employeeId = q.employeeId;
     if (q.serviceId) filter.serviceId = q.serviceId;
@@ -27,15 +80,26 @@ class AppointmentService {
       if (q.startDate) filter.date.$gte = q.startDate;
       if (q.endDate) filter.date.$lte = q.endDate;
     }
-    if (q.search) {
-      // basic search on notes; client/employee name search would require lookup - keep simple
-      filter.notes = { $regex: String(q.search), $options: "i" };
-    }
+    const search = q.search ? String(q.search).trim().toLowerCase() : "";
 
-    const items = await AppointmentRepository.find(currentUser.tenantId, filter, {
+    const scope = AuthorizationPolicy.scopeFilter(currentUser, "appointments:read");
+    const scopeMismatch =
+      (scope.clientId && q.clientId && String(scope.clientId) !== String(q.clientId)) ||
+      (scope.employeeId && q.employeeId && String(scope.employeeId) !== String(q.employeeId));
+    if (scopeMismatch) throw new AppError("No tienes permisos para realizar esta acción", 403);
+    Object.assign(filter, scope);
+
+    let items = await AppointmentRepository.find(currentUser.tenantId, filter, {
       sort: { startTime: 1 },
       populate: ["clientId", "employeeId", "serviceId"],
     });
+    if (search) {
+      items = items.filter((a) => [a.notes, a.clientId?.fullName, a.employeeId?.fullName]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(search));
+    }
     const now = new Date();
     return items.map((a) => {
       const obj = a.toObject ? a.toObject() : a;
@@ -57,6 +121,35 @@ class AppointmentService {
     const v = String(s).toLowerCase().trim();
     if (v === "no asistió" || v === "no asistio" || v === "no_asistio") return "no_asistio";
     return v;
+  }
+
+  assertServiceAssigned(employee, serviceId) {
+    const assignedServiceIds = (employee.serviceIds || []).map((id) => String(id._id || id));
+    if (!assignedServiceIds.includes(String(serviceId))) {
+      throw new AppError("El profesional seleccionado no ofrece el servicio indicado.", 400);
+    }
+  }
+
+  async withConflictSuggestions(err, currentUser, context) {
+    if (err?.statusCode !== 409) return err;
+    const empty = { nearbySlots: [], otherDays: [], otherEmployees: [] };
+    try {
+      const availability = await AvailabilityService.getAvailability(currentUser, {
+        employeeId: context.employeeId, date: context.date, serviceId: context.serviceId,
+      });
+      const suggestions = availability.suggestions || await AvailabilityService.suggest(currentUser, {
+        employeeId: context.employeeId, date: context.date, serviceId: context.serviceId,
+        service: context.service, employee: context.employee,
+      });
+      err.details = {
+        ...(err.details || {}),
+        suggestions: suggestions || empty,
+        availableSlots: availability.availableSlots || [],
+      };
+    } catch (_) {
+      err.details = { ...(err.details || {}), suggestions: empty, availableSlots: [] };
+    }
+    return err;
   }
 
   async resolveClient(currentUser, payload) {
@@ -81,6 +174,7 @@ class AppointmentService {
     if (!employee || !employee.isActive) throw new AppError("Empleado no encontrado", 404);
     const service = await ServiceRepository.findById(currentUser.tenantId, payload.serviceId);
     if (!service || !service.isActive) throw new AppError("Servicio no encontrado", 404);
+    this.assertServiceAssigned(employee, service._id);
     const client = await this.resolveClient(currentUser, payload);
 
     // RBAC scope enforcement
@@ -102,19 +196,28 @@ class AppointmentService {
     const end = start.add(service.durationMinutes, "minute");
 
     await this.assertWithinSchedule(currentUser.tenantId, employee._id, payload.date, start, end);
-    await this.assertNoConflict(currentUser.tenantId, employee._id, start.toDate(), end.toDate());
 
+    let appt;
     try {
-      const appt = await AppointmentRepository.create(currentUser.tenantId, {
-        clientId: client._id, employeeId: employee._id, serviceId: service._id,
-        date: payload.date, startTime: start.toDate(), endTime: end.toDate(),
-        status: "programada", priceSnapshot: Number(service.price), notes: payload.notes,
+      appt = await withAppointmentTransaction(currentUser.tenantId, [employee._id], async (session) => {
+        await this.assertNoConflict(currentUser.tenantId, employee._id, start.toDate(), end.toDate(), null, session);
+        try {
+          return await AppointmentRepository.create(currentUser.tenantId, {
+            clientId: client._id, employeeId: employee._id, serviceId: service._id,
+            date: payload.date, startTime: start.toDate(), endTime: end.toDate(),
+            status: "programada", priceSnapshot: Number(service.price), notes: payload.notes,
+          }, { session });
+        } catch (err) {
+          if (isDuplicateKeyError(err)) throw new AppError("Este horario ya no está disponible para el profesional seleccionado", 409);
+          throw err;
+        }
       });
-      return this.getById(currentUser, appt._id);
     } catch (err) {
-      if (err.code === 11000) throw new AppError("Este horario ya no está disponible para el profesional seleccionado", 409);
-      throw err;
+      throw await this.withConflictSuggestions(err, currentUser, {
+        employeeId: employee._id, date: payload.date, serviceId: service._id, employee, service,
+      });
     }
+    return this.getById(currentUser, appt._id);
   }
 
   async assertWithinSchedule(tenantId, employeeId, date, start, end) {
@@ -135,10 +238,10 @@ class AppointmentService {
     }
   }
 
-  async assertNoConflict(tenantId, employeeId, start, end, excludeId = null) {
+  async assertNoConflict(tenantId, employeeId, start, end, excludeId = null, session = null) {
     const filter = { employeeId, status: { $in: ACTIVE }, startTime: { $lt: end }, endTime: { $gt: start } };
     if (excludeId) filter._id = { $ne: excludeId };
-    const conflict = await AppointmentRepository.findOne(tenantId, filter);
+    const conflict = await AppointmentRepository.findOne(tenantId, filter, { session });
     if (conflict) {
       const err = new AppError("Este horario ya no está disponible para el profesional seleccionado", 409);
       err.details = { conflictId: conflict._id };
@@ -150,17 +253,19 @@ class AppointmentService {
     const appt = await AppointmentRepository.findById(currentUser.tenantId, id);
     if (!appt) throw new AppError("Cita no encontrada", 404);
     AuthorizationPolicy.authorize(currentUser, "appointments:reschedule", { employeeId: appt.employeeId, clientId: appt.clientId });
-    if (["completada", "cancelada"].includes(appt.status)) {
+    if (["completada", "cancelada", "no_asistio"].includes(appt.status)) {
       throw new AppError("No es posible modificar una cita en este estado", 400);
     }
 
-    const employeeId = payload.employeeId || String(appt.employeeId);
+    const previousEmployeeId = String(appt.employeeId);
+    const employeeId = payload.employeeId || previousEmployeeId;
     const employee = await EmployeeRepository.findById(currentUser.tenantId, employeeId);
     if (!employee || !employee.isActive) throw new AppError("Empleado no encontrado", 404);
     const service = await ServiceRepository.findById(currentUser.tenantId, String(appt.serviceId));
     if (!service) throw new AppError("Servicio no encontrado", 404);
+    this.assertServiceAssigned(employee, service._id);
 
-    if (currentUser.role === "profesional" && String(currentUser.linkedEmployeeId) !== String(employeeId)) {
+    if (currentUser.role === "profesional" && String(currentUser.linkedEmployeeId) !== employeeId) {
       throw new AppError("No tienes permisos para realizar esta acción", 403);
     }
 
@@ -170,29 +275,40 @@ class AppointmentService {
 
     await this.assertWithinSchedule(currentUser.tenantId, employeeId, payload.date, start, end);
     try {
-      await this.assertNoConflict(currentUser.tenantId, employeeId, start.toDate(), end.toDate(), id);
+      await withAppointmentTransaction(currentUser.tenantId, [previousEmployeeId, employeeId], async (session) => {
+        const current = await AppointmentRepository.findById(currentUser.tenantId, id, { session });
+        if (!current) throw new AppError("Cita no encontrada", 404);
+        if (["completada", "cancelada", "no_asistio"].includes(current.status)) {
+          throw new AppError("No es posible modificar una cita en este estado", 400);
+        }
+        await this.assertNoConflict(currentUser.tenantId, employeeId, start.toDate(), end.toDate(), id, session);
+        current.employeeId = employeeId;
+        current.date = payload.date;
+        current.startTime = start.toDate();
+        current.endTime = end.toDate();
+        try {
+          await current.save({ session });
+        } catch (err) {
+          if (isDuplicateKeyError(err)) throw new AppError("Este horario ya no está disponible para el profesional seleccionado", 409);
+          throw err;
+        }
+      });
     } catch (err) {
-      if (err.statusCode === 409) {
-        const suggestions = await AvailabilityService.getAvailability(currentUser, { employeeId, date: payload.date, serviceId: String(service._id) });
-        err.details = { ...(err.details || {}), suggestions: suggestions.suggestions || [], availableSlots: suggestions.availableSlots };
-      }
-      throw err;
+      throw await this.withConflictSuggestions(err, currentUser, {
+        employeeId, date: payload.date, serviceId: service._id, employee, service,
+      });
     }
-
-    appt.employeeId = employeeId;
-    appt.date = payload.date;
-    appt.startTime = start.toDate();
-    appt.endTime = end.toDate();
-    await appt.save();
     return this.getById(currentUser, id);
   }
 
   async cancel(currentUser, id, payload = {}) {
     const appt = await AppointmentRepository.findById(currentUser.tenantId, id);
     if (!appt) throw new AppError("Cita no encontrada", 404);
+    if (TERMINAL_STATUSES.includes(appt.status)) {
+      throw new AppError("No se puede modificar una cita en estado terminal.", 400);
+    }
     AuthorizationPolicy.authorize(currentUser, "appointments:cancel", { employeeId: appt.employeeId, clientId: appt.clientId });
-    if (appt.status === "completada") throw new AppError("No se puede cancelar una cita que ya fue completada", 400);
-    if (appt.status === "cancelada") return this.getById(currentUser, id);
+
 
     const tenant = await Tenant.findById(currentUser.tenantId).select("minCancellationHours");
     const minHours = tenant?.minCancellationHours ?? 2;
@@ -210,6 +326,9 @@ class AppointmentService {
     const status = this.normalizeStatus(statusRaw);
     const appt = await AppointmentRepository.findById(currentUser.tenantId, id);
     if (!appt) throw new AppError("Cita no encontrada", 404);
+    if (TERMINAL_STATUSES.includes(appt.status)) {
+      throw new AppError("No se puede modificar una cita en estado terminal.", 400);
+    }
     if (status === "cancelada") return this.cancel(currentUser, id, {});
     AuthorizationPolicy.authorize(currentUser, "appointments:status", { employeeId: appt.employeeId, clientId: appt.clientId });
 

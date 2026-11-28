@@ -8,10 +8,12 @@ Sistema web SaaS multi-tenant para la gestión integral de citas, clientes, empl
 
 ## Arquitectura
 
-- **Frontend:** React + Vite, React Router, Axios, FullCalendar, Day.js, SweetAlert2, React Toastify, Validator.js.
+- **Frontend:** React + Vite, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, React Router, Axios, FullCalendar, Day.js, SweetAlert2, React Toastify, Validator.js.
 - **Backend:** Node.js + Express, arquitectura en capas (routes/controllers/services/repositories/models), JWT, bcryptjs, Validator.js, Day.js.
 - **Base de datos:** MongoDB Atlas (Mongoose).
 - **Multi-tenancy:** cada documento operativo incluye `tenantId`; repositorios fail-closed; JWT con `sub`, `tenantId`, `role`, `tokenVersion`; middlewares de autenticación, tenant y autorización RBAC.
+- **Identidad visual:** azul corporativo `#0066CC`, barra de navegación unificada y estilos propios para FullCalendar v7. `@import "tailwindcss";` se declara al inicio de `frontend/src/index.css`; el calendario registra `classicThemePlugin` y aplica clases personalizadas `fc-custom-*` definidas en `frontend/src/index.css`, junto con `.nav` / `.nav-inner` e `input:disabled`.
+- **Identificadores públicos:** los modelos (`Tenant`, `User`, `Client`, `Employee`, `Service`, `WorkSchedule`, `Appointment`) incluyen `publicId` como UUID generado con `crypto.randomUUID()`, indexado y expuesto en respuestas seguras; `BaseRepository` impide su modificación y el seed realiza el backfill cuando hace falta.
 
 ## Estructura del repositorio
 
@@ -23,7 +25,7 @@ SPEC_OPENCODE.md
 
 ## Requisitos previos
 
-- Node.js 18+ (recomendado 20+)
+- Node.js 20.19+ o 22.12+ (requerido por Vite 8)
 - npm 9+
 - Cuenta/proyecto en MongoDB Atlas y cadena de conexión válida
 
@@ -141,6 +143,14 @@ Contraseña para todos los usuarios seed: **`Password123!`**
 | HU-16 | Onboarding/registro de organización (tenant) | Cumplida. Registro de tenant con usuario administrador inicial. |
 | HU-17 | Gestión de jornadas laborales | Cumplida en backend/modelo/reglas; soporte operativo para disponibilidad. La cobertura UI puede variar según la pantalla implementada. |
 | HU-18 | Script seed multi-tenant para evaluación | Cumplida. `npm run seed` crea 2 organizaciones, 4 roles por organización, servicios, empleados, horarios y citas en 5 estados. |
+
+## Interfaz y experiencia (bloque P2)
+
+- **Tailwind CSS v4:** compilado mediante el plugin `@tailwindcss/vite` en `frontend/vite.config.js`. Las utilidades `grid grid-cols-1 md:grid-cols-2 gap-4` y `overflow-x-auto` colapsan formularios, KPIs y tablas a una sola columna en móvil (320–768 px) sin desbordes.
+- **`lucide-react`:** iconos `LayoutDashboard`, `Calendar`, `Briefcase`, `Users`, `Scissors`, `LogOut` y `Search` integrados en la navegación, encabezados y botones principales, manteniendo el color corporativo `#0066CC`.
+- **Confirmaciones:** `confirmDialog` (SweetAlert2) se ejecuta antes de cada cambio de estado en el historial de citas y en el modal del calendario; la cancelación conserva su campo de motivo.
+- **Calendario:** locale español importado desde `@fullcalendar/core/locales/es` (resuelto al paquete de FullCalendar v7 en la configuración de Vite), con aviso discreto cuando el rango visible no tiene citas.
+- **Acceso inicial:** los usuarios con rol `cliente` son redirigidos a `/calendar` tras iniciar sesión o registrar una organización.
 
 ## Notas de seguridad y multi-tenancy
 
